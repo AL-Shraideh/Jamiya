@@ -379,7 +379,7 @@ const forms = {
     const login = f.login.value.trim(), isMail = login.includes('@');
     const phone = isMail ? normPhone(f.wa.value) : normPhone(login);
     // الإنشاء عبر دالة Supabase (Edge Function) تتحقق أن المنشئ هو المالك
-    const { data, error } = await sb.functions.invoke('create-customer', {
+    const { data, error } = await sb.functions.invoke('bright-task', {
       body: { email: toEmail(login), password: f.pw.value, name: f.name.value.trim(), phone }
     });
     let msg = data && data.error;
