@@ -64,12 +64,19 @@ summary{cursor:pointer;color:var(--green);font-weight:500}
 .login{max-width:400px;margin:60px auto}
 .srow{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:6px 0;align-items:center}
 a{color:var(--green)}
+.pc{background:#f7faf8;border:1px dashed var(--green);border-radius:12px;padding:12px;margin:10px 0}
+.pc .out{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.pc .out div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.pc .out span{display:block;color:var(--muted);font-size:13px}
+.pc .out b{font-size:18px}
+.pc .out .profit b{color:var(--green)}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="modal"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 /* ====== الإعدادات: ضع بيانات مشروعك من Supabase (Project Settings -> API) ====== */
 const SUPABASE_URL = 'https://xqfgyirtkggsampqigoo.supabase.co';
@@ -173,7 +180,7 @@ function itemCard(item, insts, pays, owner){
     <td><span class="badge ${p.status==='confirmed' ? 'b-ok' : 'b-pend'}">${p.status==='confirmed' ? 'مؤكدة' : 'بانتظار التأكيد'}</span></td><td>${esc(p.note || '')}</td>
     ${owner ? `<td>${p.status==='pending' ? `<button class="small" data-act="confirmpay" data-id="${p.id}">تأكيد</button> ` : ''}<button class="small danger" data-act="delpay" data-id="${p.id}">حذف</button></td>` : ''}</tr>`).join('');
   return `<div class="card">
-    <div class="row between"><h3>${esc(item.title)}</h3>${owner ? `<button class="small danger" data-act="delitem" data-id="${item.id}">حذف الغرض</button>` : ''}</div>
+    <div class="row between"><div><h3>${esc(item.title)}</h3>${owner && item.cost_price != null ? `<span class="muted">سعر الشراء ${fmt(item.cost_price)} · الربح ${fmt(Number(item.total_price) - Number(item.cost_price))}</span>` : ''}</div>${owner ? `<button class="small danger" data-act="delitem" data-id="${item.id}">حذف الغرض</button>` : ''}</div>
     <div class="grid">
       <div class="stat"><span>السعر الكلي</span><b>${fmt(c.total)}</b></div>
       <div class="stat"><span>المدفوع</span><b>${fmt(c.paid)}</b></div>
@@ -206,9 +213,10 @@ async function renderCustomer(){
 
 /* ---------- لوحة المالك ---------- */
 async function loadOwner(){
-  const [p, i, n, y] = await Promise.all([sb.from('profiles').select('*').eq('role','customer').order('name'), sb.from('items').select('*'), sb.from('installments').select('*'), sb.from('payments').select('*')]);
+  const [p, i, n, y, pp, pa] = await Promise.all([sb.from('profiles').select('*').eq('role','customer').order('name'), sb.from('items').select('*'), sb.from('installments').select('*'), sb.from('payments').select('*'), sb.from('imported_people').select('*').order('name'), sb.from('imported_payments').select('*')]);
   if (p.error || i.error || n.error || y.error) { toast('تعذر تحميل البيانات'); return null; }
-  S.D = { customers: p.data, items: i.data, insts: n.data, pays: y.data };
+  S.importOk = !pp.error && !pa.error;   // false إذا لم تُشغَّل ملفات SQL الإضافية بعد
+  S.D = { customers: p.data, items: i.data, insts: n.data, pays: y.data, people: S.importOk ? pp.data : [], ipays: S.importOk ? pa.data : [] };
   return S.D;
 }
 function custSummary(cu){
@@ -230,18 +238,22 @@ async function renderOwner(){
   if (!(await loadOwner())) return;
   const D = S.D, sums = D.customers.map(c => ({ c, s: custSummary(c) }));
   const pendingList = D.pays.filter(p => p.status === 'pending');
+  const costed = D.items.filter(i => i.cost_price != null);
+  const profitStat = costed.length ? `<div class="stat"><span>صافي الربح المتوقع</span><b>${fmt(costed.reduce((a,i) => a + Number(i.total_price) - Number(i.cost_price), 0))}</b></div>` : '';
   let body;
   if (S.cust) body = ownerCustomer(S.cust);
   else {
     const tabs = `<div class="tabs"><button class="${S.tab==='customers'?'on':''}" data-act="tab" data-t="customers">الزبائن</button>
       <button class="${S.tab==='pending'?'on':''}" data-act="tab" data-t="pending">بانتظار التأكيد (${pendingList.length})</button>
+      <button class="${S.tab==='imported'?'on':''}" data-act="tab" data-t="imported">المستورَدون من Excel (${D.people.length})</button>
+      <button class="${S.tab==='calc'?'on':''}" data-act="tab" data-t="calc">حاسبة الربح</button>
       <button class="${S.tab==='settings'?'on':''}" data-act="tab" data-t="settings">بيانات الدفع</button></div>`;
     const stats = `<div class="grid" style="margin-top:14px">
       <div class="stat"><span>عدد الزبائن</span><b>${D.customers.length}</b></div>
       <div class="stat"><span>إجمالي المتبقي</span><b>${fmt(sums.reduce((a,x)=>a+x.s.remaining,0))}</b></div>
       <div class="stat"><span>متأخرون</span><b>${sums.filter(x=>x.s.state==='late').length}</b></div>
-      <div class="stat"><span>دفعات للتأكيد</span><b>${pendingList.length}</b></div></div>`;
-    body = stats + tabs + (S.tab === 'customers' ? ownerCustomers(sums) : S.tab === 'pending' ? ownerPending() : ownerSettings());
+      <div class="stat"><span>دفعات للتأكيد</span><b>${pendingList.length}</b></div>${profitStat}</div>`;
+    body = stats + tabs + (S.tab === 'customers' ? ownerCustomers(sums) : S.tab === 'pending' ? ownerPending() : S.tab === 'imported' ? ownerImported() : S.tab === 'calc' ? ownerCalc() : ownerSettings());
   }
   shell(body); tick();
 }
@@ -287,6 +299,79 @@ function ownerSettings(){
 }
 
 /* ---------- النوافذ ---------- */
+/* ---------- حاسبة الربح ---------- */
+const round2 = n => Math.round(n * 100) / 100;
+function profitBlock(){
+  return `<div class="pc" data-pc><div class="row"><div style="flex:1;min-width:140px"><label>سعر شراء المنتج</label><input class="pc-cost" type="number" step="0.01" min="0" inputmode="decimal"></div>
+    <div style="flex:1;min-width:140px"><label>نسبة الربح %</label><input class="pc-pct" type="number" step="0.01" min="0" inputmode="decimal"></div></div>
+    <div class="out"><div><span>السعر مع الربح</span><b class="pc-price">—</b></div><div class="profit"><span>صافي الربح</span><b class="pc-profit">—</b></div></div></div>`;
+}
+function runProfit(box){
+  const cost = parseFloat(box.querySelector('.pc-cost').value), pct = parseFloat(box.querySelector('.pc-pct').value);
+  const ok = cost >= 0 && pct >= 0;
+  const price = ok ? round2(cost * (1 + pct / 100)) : null;
+  box.querySelector('.pc-price').textContent = ok ? fmt(price) : '—';
+  box.querySelector('.pc-profit').textContent = ok ? fmt(round2(price - cost)) : '—';
+  return price;
+}
+function ownerCalc(){
+  return `<div class="card"><h3>حاسبة صافي الربح</h3><p class="muted">اكتب سعر شراء المنتج ونسبة الربح التي تضيفها عليه، فيظهر سعر البيع وصافي الربح مباشرة.</p>${profitBlock()}</div>`;
+}
+
+/* ---------- الاستيراد من Excel ---------- */
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function toNum(v){
+  if (typeof v === 'number') return v;
+  if (v == null) return NaN;
+  const t = String(v).replace(/[٠-٩]/g, d => AR_DIGITS.indexOf(d)).replace(/[,٬\s]/g, '').replace('٫', '.');
+  return t === '' ? NaN : Number(t);
+}
+const normName = n => String(n || '').replace(/\s+/g, ' ').trim();
+const nameKey = n => normName(n).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+function hdrText(v){ return v instanceof Date ? ymd(v) : String(v ?? '').trim(); }
+function parseSheet(rows){
+  rows = rows.filter(r => r.some(c => String(c ?? '').trim() !== ''));
+  if (!rows.length) return { error: 'الملف فارغ' };
+  const reName = /اسم|name/i, rePhone = /هاتف|جوال|موبايل|واتس|رقم|phone|mobile/i, reTotal = /اجمالي|إجمالي|مجموع|المجموع|الكلي|السعر|total/i, reSkip = /متبق|باقي|ملاحظ|note|remain/i;
+  const hi = rows.findIndex(r => r.some(c => typeof c === 'string' && reName.test(c)));
+  let hdr, data, assumed = false;
+  if (hi >= 0) { hdr = rows[hi]; data = rows.slice(hi + 1); }
+  else { hdr = rows[0].map((_, k) => k === 0 ? 'الاسم' : k === 1 ? 'المبلغ الإجمالي' : 'دفعة ' + (k - 1)); data = rows; assumed = true; }
+  let cName = -1, cPhone = -1, cTotal = -1; const cPay = [];
+  hdr.forEach((h, k) => {
+    const t = hdrText(h); if (t === '') return;
+    if (h instanceof Date) return void cPay.push(k);
+    if (cName < 0 && reName.test(t)) cName = k;
+    else if (reSkip.test(t)) return;
+    else if (cTotal < 0 && reTotal.test(t)) cTotal = k;
+    else if (cPhone < 0 && rePhone.test(t)) cPhone = k;
+    else cPay.push(k);
+  });
+  if (cName < 0 || cTotal < 0) return { error: 'لم أجد عمودَي «الاسم» و«المبلغ الإجمالي». حمّل النموذج واتبع ترتيبه.' };
+  const people = [];
+  data.forEach(r => {
+    const name = normName(r[cName]); if (!name) return;
+    const total = toNum(r[cTotal]); if (!(total >= 0)) return;
+    const pays = [];
+    cPay.forEach(k => { const a = toNum(r[k]); if (a > 0) pays.push({ amount: round2(a), label: hdrText(hdr[k]), paid_at: hdr[k] instanceof Date ? ymd(hdr[k]) : (/^\d{4}-\d{2}-\d{2}$/.test(hdrText(hdr[k])) ? hdrText(hdr[k]) : null) }); });
+    people.push({ name, phone: cPhone >= 0 ? normPhone(r[cPhone] ?? '') : '', total: round2(total), pays });
+  });
+  if (!people.length) return { error: 'لم أجد صفوفاً صالحة تحت العناوين' };
+  return { people, assumed };
+}
+function ownerImported(){
+  const D = S.D;
+  if (!S.importOk) return `<div class="card"><h3>المستورَدون من Excel</h3><p class="muted">جداول الاستيراد غير موجودة بعد. شغّل ملف <b>migration-excel-profit.sql</b> في Supabase (SQL Editor) ثم حدّث الصفحة.</p></div>`;
+  const rows = D.people.map(p => {
+    const paid = D.ipays.filter(x => x.person_id === p.id).reduce((a, x) => a + Number(x.amount), 0), rem = Math.max(Number(p.total_amount) - paid, 0);
+    return `<tr><td><a href="#" data-act="openperson" data-id="${p.id}">${esc(p.name)}</a></td><td>${fmt(p.total_amount)}</td><td>${fmt(paid)}</td><td>${fmt(rem)}</td><td>${p.customer_id ? '<span class="badge b-ok">له حساب</span>' : '<span class="badge b-none">بلا حساب</span>'}</td></tr>`;
+  }).join('');
+  return `<div class="card"><div class="row between"><h3>المستورَدون من Excel</h3><div class="row"><button class="small ghost" data-act="template">تحميل نموذج</button><button class="small" data-act="pickfile">+ رفع ملف Excel</button></div></div>
+    <input type="file" id="xfile" accept=".xlsx,.xls,.csv" style="display:none">
+    <p class="muted">اضغط على اسم أي شخص لرؤية دفعاته وإنشاء حساب دخول له.</p>
+    <div class="tbl"><table><tr><th>الاسم</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>الحساب</th></tr>${rows || '<tr><td colspan="5" class="muted">لم تستورد أحداً بعد.</td></tr>'}</table></div></div>`;
+}
+
 function openModal(html){ modalEl.innerHTML = `<div class="modal-bg" data-act="bg"><div class="modal">${html}</div></div>`; }
 function closeModal(){ modalEl.innerHTML = ''; }
 function rowHtml(d = '', a = ''){ return `<div class="srow"><input type="date" name="rd" value="${d}" required><input type="number" name="ra" step="0.01" min="0.01" value="${a}" placeholder="المبلغ" required><button type="button" class="small danger" data-act="rmrow">✕</button></div>`; }
@@ -314,6 +399,39 @@ const acts = {
   tab(d){ S.tab = d.t; renderOwner(); },
   opencust(d){ S.cust = d.id; renderOwner(); },
   back(){ S.cust = null; renderOwner(); },
+  template(){
+    const ws = XLSX.utils.aoa_to_sheet([['الاسم','الهاتف','المبلغ الإجمالي','دفعة 1','دفعة 2','دفعة 3'], ['أحمد محمد','0790000000',500,100,100,50]]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'الزبائن'); XLSX.writeFile(wb, 'نموذج-الزبائن.xlsx');
+  },
+  pickfile(){ document.getElementById('xfile')?.click(); },
+  async doimport(){
+    const list = S.imp || []; if (!list.length) return closeModal();
+    const btn = document.querySelector('[data-act=doimport]'); if (btn) btn.disabled = true;
+    const { data: ins, error } = await sb.from('imported_people').insert(list.map(x => ({ name: x.name, phone: x.phone || null, total_amount: x.total }))).select();
+    if (error) { if (btn) btn.disabled = false; return toast('تعذر الاستيراد'); }
+    const payRows = [];
+    ins.forEach((row, k) => list[k].pays.forEach(y => payRows.push({ person_id: row.id, amount: y.amount, label: y.label || null, paid_at: y.paid_at })));
+    if (payRows.length) { const r = await sb.from('imported_payments').insert(payRows); if (r.error) toast('حُفظ الأشخاص لكن تعذر حفظ بعض الدفعات'); }
+    S.imp = null; closeModal(); toast('تم استيراد ' + ins.length + ' شخص'); renderOwner();
+  },
+  openperson(d){
+    const D = S.D, p = D.people.find(x => x.id === d.id); if (!p) return;
+    const pays = D.ipays.filter(x => x.person_id === p.id), paid = pays.reduce((a, x) => a + Number(x.amount), 0), rem = Math.max(Number(p.total_amount) - paid, 0);
+    const rows = pays.map(x => `<tr><td>${esc(x.label || '—')}</td><td>${fmt(x.amount)}</td><td>${x.paid_at ? fdate(x.paid_at) : '—'}</td></tr>`).join('');
+    const acct = p.customer_id
+      ? `<div class="info">لهذا الشخص حساب دخول.</div><div class="row"><button data-act="gocust" data-id="${p.customer_id}">فتح حسابه</button><button type="button" class="ghost" data-act="close">إغلاق</button></div>`
+      : `<form data-form="mkacct"><input type="hidden" name="pid" value="${p.id}">
+          <h3 style="margin-top:14px">إنشاء حساب دخول</h3>
+          <label>اسم الدخول (رقم الهاتف أو البريد)</label><input name="login" value="${esc(p.phone || '')}" required>
+          <label>كلمة المرور (6 أحرف على الأقل)</label><input name="pw" minlength="6" required>
+          <label>اسم الغرض في حسابه</label><input name="title" value="رصيد مستورد">
+          <div class="err" id="merr"></div><div class="row"><button>إنشاء الحساب</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`;
+    openModal(`<h3>${esc(p.name)}</h3><div class="info"><div><span>المبلغ الإجمالي</span><b>${fmt(p.total_amount)}</b></div><div><span>المدفوع</span><b>${fmt(paid)}</b></div><div><span>المتبقي</span><b>${fmt(rem)}</b></div></div>
+      <div class="tbl"><table><tr><th>الدفعة</th><th>المبلغ</th><th>التاريخ</th></tr>${rows || '<tr><td colspan="3" class="muted">لا دفعات مسجّلة.</td></tr>'}</table></div>${acct}
+      <div class="row" style="margin-top:12px"><button class="small danger" data-act="delperson" data-id="${p.id}">حذف من القائمة</button></div>`);
+  },
+  gocust(d){ closeModal(); S.cust = d.id; renderOwner(); },
+  async delperson(d){ if (!confirm('حذف هذا الشخص ودفعاته من القائمة؟ (لا يحذف حسابه إن كان له حساب)')) return; const { error } = await sb.from('imported_people').delete().eq('id', d.id); if (error) return toast('تعذر الحذف'); closeModal(); renderOwner(); },
   newcust(){
     openModal(`<h3>زبون جديد</h3><form data-form="newcust">
       <label>الاسم</label><input name="name" required>
@@ -325,7 +443,8 @@ const acts = {
   newitem(d){
     openModal(`<h3>غرض جديد</h3><form data-form="newitem"><input type="hidden" name="cust" value="${d.id}">
       <label>اسم الغرض</label><input name="title" required>
-      <label>السعر الكلي</label><input name="total" type="number" step="0.01" min="0" required>
+      <label>حاسبة الربح (اختياري)</label>${profitBlock()}
+      <label>السعر الكلي (يُعبَّأ تلقائياً من الحاسبة ويمكنك تعديله)</label><input name="total" type="number" step="0.01" min="0" required>
       <h3 style="margin-top:16px">جدول الأقساط</h3>
       <p class="muted">أضف الأقساط يدوياً (المبالغ متغيّرة)، أو ولّد أقساطاً شهرية متساوية ثم عدّلها.</p>
       <div class="row"><input id="gn" type="number" min="1" placeholder="عدد الأشهر" style="width:110px"><input id="gd" type="date" style="width:160px"><button type="button" class="small ghost" data-act="gen">توليد</button></div>
@@ -355,6 +474,25 @@ const acts = {
 };
 
 const forms = {
+  async mkacct(f){
+    const merr = document.getElementById('merr'), p = S.D.people.find(x => x.id === f.pid.value); if (!p) return;
+    const login = f.login.value.trim(), isMail = login.includes('@');
+    const phone = isMail ? normPhone(p.phone || '') : normPhone(login);
+    const { data, error } = await sb.functions.invoke('bright-task', { body: { email: toEmail(login), password: f.pw.value, name: p.name, phone } });
+    let msg = data && data.error;
+    if (!msg && error) { try { msg = (await error.context.json()).error; } catch (_) { msg = error.message; } }
+    if (msg) return void (merr.textContent = 'تعذر الإنشاء: ' + msg);
+    let uid = data && data.id;
+    if (!uid) { await loadOwner(); const hit = S.D.customers.filter(c => c.name === p.name && (c.phone || '') === phone); uid = hit.length === 1 ? hit[0].id : null; }
+    if (!uid) return void (merr.textContent = 'أُنشئ الحساب لكن تعذر ربطه تلقائياً. حدّث الصفحة وأضف الغرض يدوياً من قائمة الزبائن.');
+    const link = await sb.from('imported_people').update({ customer_id: uid }).eq('id', p.id);
+    if (link.error) return void (merr.textContent = 'أُنشئ الحساب لكن تعذر ربطه بالقائمة');
+    const it = await sb.from('items').insert({ customer_id: uid, title: f.title.value.trim() || 'رصيد مستورد', total_price: p.total_amount }).select().single();
+    if (it.error) return void (merr.textContent = 'أُنشئ الحساب لكن تعذر إنشاء الغرض');
+    const pays = S.D.ipays.filter(x => x.person_id === p.id).map(x => ({ item_id: it.data.id, customer_id: uid, amount: x.amount, status: 'confirmed', note: x.label || null, paid_at: new Date((x.paid_at || today()) + 'T12:00:00').toISOString() }));
+    if (pays.length) { const r = await sb.from('payments').insert(pays); if (r.error) toast('أُنشئ الحساب لكن تعذر نقل بعض الدفعات'); }
+    closeModal(); toast('تم إنشاء الحساب ونقل الدفعات'); renderOwner();
+  },
   async login(f){
     const { data, error } = await sb.auth.signInWithPassword({ email: toEmail(f.id.value), password: f.pw.value });
     if (error) return void (document.getElementById('lerr').textContent = 'بيانات الدخول غير صحيحة');
@@ -389,7 +527,7 @@ const forms = {
   },
   async newitem(f){
     const merr = document.getElementById('merr');
-    const { data: it, error } = await sb.from('items').insert({ customer_id: f.cust.value, title: f.title.value.trim(), total_price: f.total.value }).select().single();
+    const { data: it, error } = await sb.from('items').insert({ customer_id: f.cust.value, title: f.title.value.trim(), total_price: f.total.value, ...(f.querySelector('.pc-cost').value ? { cost_price: f.querySelector('.pc-cost').value } : {}) }).select().single();
     if (error) return void (merr.textContent = 'تعذر الحفظ');
     const ds = [...f.querySelectorAll('[name=rd]')], as = [...f.querySelectorAll('[name=ra]')];
     const rows = ds.map((d, k) => ({ item_id: it.id, due_date: d.value, amount: as[k].value }));
@@ -420,6 +558,30 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true;
   try { await forms[f.dataset.form](f); } finally { if (btn) btn.disabled = false; }
+});
+
+document.addEventListener('input', e => {
+  const box = e.target.closest('[data-pc]'); if (!box) return;
+  const price = runProfit(box), t = document.querySelector('#modal [name=total]');
+  if (t && box.closest('#modal') && price != null) t.value = price;
+});
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'xfile' || !e.target.files[0]) return;
+  const file = e.target.files[0]; e.target.value = '';
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    const res = parseSheet(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
+    if (res.error) return toast(res.error);
+    const have = new Set(S.D.people.map(x => nameKey(x.name)));
+    const fresh = [], seen = new Set(); let dup = 0;
+    res.people.forEach(x => { const k = nameKey(x.name); if (have.has(k) || seen.has(k)) dup++; else { seen.add(k); fresh.push(x); } });
+    S.imp = fresh;
+    if (!fresh.length) return toast('كل الأسماء موجودة مسبقاً');
+    const prev = fresh.slice(0, 50).map(x => `<tr><td>${esc(x.name)}</td><td>${fmt(x.total)}</td><td>${x.pays.length}</td><td>${fmt(x.pays.reduce((a, y) => a + y.amount, 0))}</td></tr>`).join('');
+    openModal(`<h3>معاينة الاستيراد</h3><p class="muted">${fresh.length} شخص جديد${dup ? ` · تم تخطي ${dup} اسم مكرر أو موجود` : ''}${res.assumed ? ' · لم أجد صفاً للعناوين، افترضتُ: العمود 1 الاسم والثاني الإجمالي والباقي دفعات' : ''}</p>
+      <div class="tbl"><table><tr><th>الاسم</th><th>الإجمالي</th><th>عدد الدفعات</th><th>مجموعها</th></tr>${prev}</table></div>${fresh.length > 50 ? '<p class="muted">… والبقية.</p>' : ''}
+      <div class="row" style="margin-top:12px"><button data-act="doimport">استيراد</button><button type="button" class="ghost" data-act="close">إلغاء</button></div>`);
+  } catch (err) { toast('تعذر قراءة الملف'); }
 });
 
 (async () => {

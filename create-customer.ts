@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     if (!email || !password || String(password).length < 6) {
       return json({ error: 'البيانات ناقصة أو كلمة المرور أقل من 6 أحرف' }, 400);
     }
-    const { error } = await admin.auth.admin.createUser({
+    const { data: created, error } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     });
     if (error) return json({ error: error.message }, 400);
 
-    return json({ ok: true });
+    return json({ ok: true, id: created.user.id });
   } catch (e) {
     return json({ error: String(e) }, 500);
   }
