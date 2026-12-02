@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متابعة الأقساط</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#1d2b26;--muted:#6b7a74;--line:#e1e7e4;--green:#17734f;--green-d:#0f5b3d;--red:#c0392b;--amber:#b7791f;--blue:#2563eb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Tajawal',system-ui,sans-serif;font-size:16px;line-height:1.6}
+.wrap{max-width:960px;margin:0 auto;padding:16px}
+header.top{background:var(--green);color:#fff;padding:12px 16px}
+header.top .wrap{display:flex;justify-content:space-between;align-items:center;padding:0 16px}
+header.top h1{margin:0;font-size:19px}
+header.top .who{font-size:14px;opacity:.9}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+h2,h3{margin:0 0 8px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#f7faf8;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat span{display:block;color:var(--muted);font-size:13px}
+.stat b{font-size:19px}
+button,.btn{font-family:inherit;font-size:15px;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;background:var(--green);color:#fff;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{background:var(--green-d)}
+button.ghost{background:#fff;color:var(--green);border:1px solid var(--green)}
+button.danger{background:#fff;color:var(--red);border:1px solid var(--red)}
+button.small,.btn.small{padding:5px 10px;font-size:13px}
+.btn.wa{background:#25d366}
+input,select,textarea{font-family:inherit;font-size:16px;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.bar{height:10px;background:#e8eeeb;border-radius:6px;overflow:hidden;margin:12px 0}
+.bar i{display:block;height:100%;background:var(--green)}
+.next{background:#fff8e6;border:1px solid #f0d99a;border-radius:12px;padding:12px;margin:10px 0}
+.next.ok{background:#eaf7f0;border-color:#b6e0c8}
+.count{font-size:20px;margin-top:4px;direction:rtl}
+.count.soon{color:var(--amber)}
+.count.late{color:var(--red)}
+.count .lbl{font-size:14px;color:inherit;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--muted);font-weight:500}
+.tbl{overflow-x:auto}
+.badge{padding:2px 9px;border-radius:20px;font-size:12px;white-space:nowrap}
+.b-ok{background:#e1f5ea;color:var(--green)}
+.b-late{background:#fde8e5;color:var(--red)}
+.b-soon{background:#fff1d6;color:var(--amber)}
+.b-pend{background:#e5edff;color:var(--blue)}
+.b-none{background:#eef1ef;color:var(--muted)}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--green);font-weight:500}
+.tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+.tabs button{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.tabs button.on{background:var(--green);color:#fff;border-color:var(--green)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:50}
+.modal{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:520px;margin-top:20px}
+.info{background:#f7faf8;border:1px dashed var(--green);border-radius:12px;padding:12px;margin:10px 0}
+.info div{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.muted{color:var(--muted);font-size:14px}
+.err{color:var(--red);font-size:14px;min-height:20px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:10px;z-index:99}
+.login{max-width:400px;margin:60px auto}
+.srow{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin:6px 0;align-items:center}
+a{color:var(--green)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ====== الإعدادات: ضع بيانات مشروعك من Supabase (Project Settings -> API) ====== */
+const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+const COUNTRY_CODE = '962';   // مفتاح الدولة (الأردن 962) لتحويل 07xxxxxxxx إلى صيغة دولية
+const CURRENCY = 'د.أ';
+const FAKE_DOMAIN = 'aqsat-clients.com'; // نطاق وهمي لحسابات الهاتف، لا يُرسل إليه شيء
+/* ================================================================================ */
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const app = document.getElementById('app');
+const modalEl = document.getElementById('modal');
+const S = { user: null, profile: null, settings: {}, tab: 'customers', cust: null, D: null };
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + CURRENCY;
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today = () => ymd(new Date());
+const fdate = s => s ? new Date(s).toLocaleDateString('ar-EG-u-nu-latn', { year:'numeric', month:'short', day:'numeric' }) : '';
+function toast(m){ const t = document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(), 3000); }
+function normPhone(v){ let d = String(v).replace(/\D/g,''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = COUNTRY_CODE + d.slice(1); return d; }
+function toEmail(v){ v = v.trim(); return v.includes('@') ? v.toLowerCase() : normPhone(v) + '@' + FAKE_DOMAIN; }
+function addMonths(s, n){ const [y,m,d] = s.split('-').map(Number); const dt = new Date(y, m-1+n, 1); const last = new Date(dt.getFullYear(), dt.getMonth()+1, 0).getDate(); dt.setDate(Math.min(d,last)); return ymd(dt); }
+
+/* ---------- الحساب: المدفوع والمتبقي والقسط القادم ---------- */
+function calc(item, insts, pays){
+  const total = Number(item.total_price);
+  const paid = pays.filter(p => p.status === 'confirmed').reduce((a,p) => a + Number(p.amount), 0);
+  const pending = pays.filter(p => p.status === 'pending').reduce((a,p) => a + Number(p.amount), 0);
+  const sorted = [...insts].sort((a,b) => a.due_date.localeCompare(b.due_date));
+  let rest = paid, next = null;
+  const rows = sorted.map(i => {
+    const amt = Number(i.amount); let state;
+    if (rest >= amt - 0.005) { rest -= amt; state = 'paid'; }
+    else {
+      const left = amt - rest; rest = 0;
+      if (!next) next = { id: i.id, due_date: i.due_date, amount: left };
+      state = left < amt ? 'partial' : 'open';
+    }
+    return { ...i, state };
+  });
+  const remaining = Math.max(total - paid, 0);
+  if (remaining <= 0.005) next = null;
+  return { total, paid, pending, remaining, next, rows };
+}
+function dueState(next){
+  if (!next) return null;
+  const days = Math.floor((new Date(next.due_date + 'T23:59:59') - new Date()) / 86400000);
+  return days < 0 ? 'late' : days <= 3 ? 'soon' : 'ok';
+}
+
+/* ---------- عدّاد تنازلي ---------- */
+function tick(){
+  document.querySelectorAll('[data-due]').forEach(el => {
+    let s = Math.floor((new Date(el.dataset.due + 'T23:59:59') - new Date()) / 1000);
+    const late = s < 0; s = Math.abs(s);
+    const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60), sec = s%60;
+    el.classList.toggle('late', late); el.classList.toggle('soon', !late && d <= 3);
+    el.innerHTML = `<span class="lbl">${late ? 'متأخر منذ' : 'يتبقى'}</span><b>${d}</b> يوم <b>${h}</b> ساعة <b>${m}</b> دقيقة <b>${sec}</b> ثانية`;
+  });
+}
+setInterval(tick, 1000);
+
+/* ---------- الهيكل العام والدخول ---------- */
+function shell(inner){
+  app.innerHTML = `<header class="top"><div class="wrap"><div><h1>متابعة الأقساط</h1><div class="who">${esc(S.profile.name || '')}${S.profile.role==='owner' ? ' (المالك)' : ''}</div></div>
+    <div class="row"><button class="small ghost" data-act="chpass">كلمة المرور</button><button class="small ghost" data-act="logout">خروج</button></div></div></header>
+    <div class="wrap">${inner}</div>`;
+}
+function showLogin(){
+  app.innerHTML = `<div class="login card"><h2>تسجيل الدخول</h2>
+    <form data-form="login">
+      <label>رقم الهاتف أو البريد الإلكتروني</label><input name="id" required autocomplete="username" inputmode="email">
+      <label>كلمة المرور</label><input name="pw" type="password" required autocomplete="current-password">
+      <div class="err" id="lerr"></div>
+      <button style="width:100%">دخول</button>
+    </form><p class="muted">الحساب ينشئه لك صاحب الجمعية. إن لم تصلك بيانات الدخول تواصل معه.</p></div>`;
+}
+async function boot(user){
+  const { data: p, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
+  if (error || !p) { toast('تعذر تحميل الحساب'); await sb.auth.signOut(); return showLogin(); }
+  S.user = user; S.profile = p;
+  const { data: st } = await sb.from('settings').select('*').eq('id', 1).single(); S.settings = st || {};
+  p.role === 'owner' ? renderOwner() : renderCustomer();
+}
+
+/* ---------- بطاقة الغرض (مشتركة بين الزبون والمالك) ---------- */
+function itemCard(item, insts, pays, owner){
+  const c = calc(item, insts, pays), pct = c.total ? Math.min(100, Math.round(c.paid / c.total * 100)) : 0;
+  let nextHtml;
+  if (c.remaining <= 0.005) nextHtml = `<div class="next ok">تم سداد هذا الغرض بالكامل ✅</div>`;
+  else if (c.next) nextHtml = `<div class="next"><div>الدفعة القادمة: <b>${fmt(c.next.amount)}</b> بتاريخ <b>${fdate(c.next.due_date)}</b></div><div class="count" data-due="${c.next.due_date}"></div></div>`;
+  else nextHtml = `<div class="next"><span class="muted">لم يُحدَّد جدول أقساط لهذا الغرض بعد.</span></div>`;
+  const stLbl = { paid:['مسدد','b-ok'], partial:['مسدد جزئياً','b-soon'], open:['قادم','b-none'] };
+  const instRows = c.rows.map(r => {
+    let [t, cls] = stLbl[r.state];
+    if (r.state !== 'paid' && r.due_date < today()) { t = 'متأخر'; cls = 'b-late'; }
+    return `<tr><td>${fdate(r.due_date)}</td><td>${fmt(r.amount)}</td><td><span class="badge ${cls}">${t}</span></td>${owner ? `<td><button class="small danger" data-act="delinst" data-id="${r.id}">حذف</button></td>` : ''}</tr>`;
+  }).join('');
+  const payRows = [...pays].sort((a,b) => b.paid_at.localeCompare(a.paid_at)).map(p => `<tr><td>${fdate(p.paid_at)}</td><td>${fmt(p.amount)}</td>
+    <td><span class="badge ${p.status==='confirmed' ? 'b-ok' : 'b-pend'}">${p.status==='confirmed' ? 'مؤكدة' : 'بانتظار التأكيد'}</span></td><td>${esc(p.note || '')}</td>
+    ${owner ? `<td>${p.status==='pending' ? `<button class="small" data-act="confirmpay" data-id="${p.id}">تأكيد</button> ` : ''}<button class="small danger" data-act="delpay" data-id="${p.id}">حذف</button></td>` : ''}</tr>`).join('');
+  return `<div class="card">
+    <div class="row between"><h3>${esc(item.title)}</h3>${owner ? `<button class="small danger" data-act="delitem" data-id="${item.id}">حذف الغرض</button>` : ''}</div>
+    <div class="grid">
+      <div class="stat"><span>السعر الكلي</span><b>${fmt(c.total)}</b></div>
+      <div class="stat"><span>المدفوع</span><b>${fmt(c.paid)}</b></div>
+      <div class="stat"><span>المتبقي</span><b>${fmt(c.remaining)}</b></div>
+      ${c.pending ? `<div class="stat"><span>بانتظار التأكيد</span><b>${fmt(c.pending)}</b></div>` : ''}
+    </div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    ${nextHtml}
+    <div class="row">
+      ${!owner && c.remaining > 0.005 ? `<button data-act="pay" data-id="${item.id}">ادفع</button>` : ''}
+      ${owner ? `<button class="small" data-act="addpay" data-id="${item.id}">تسجيل دفعة</button><button class="small ghost" data-act="addinst" data-id="${item.id}">إضافة قسط</button>` : ''}
+    </div>
+    <details><summary>جدول الأقساط (${c.rows.length})</summary><div class="tbl"><table><tr><th>الموعد</th><th>المبلغ</th><th>الحالة</th>${owner?'<th></th>':''}</tr>${instRows || '<tr><td colspan="4" class="muted">لا أقساط</td></tr>'}</table></div></details>
+    <details><summary>سجل الدفعات (${pays.length})</summary><div class="tbl"><table><tr><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>ملاحظة</th>${owner?'<th></th>':''}</tr>${payRows || '<tr><td colspan="5" class="muted">لا دفعات بعد</td></tr>'}</table></div></details>
+  </div>`;
+}
+
+/* ---------- صفحة الزبون ---------- */
+async function renderCustomer(){
+  shell('<div id="content" class="card">جاري التحميل...</div>');
+  const [a, b, c] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('installments').select('*'), sb.from('payments').select('*')]);
+  if (a.error || b.error || c.error) return void (document.getElementById('content').textContent = 'تعذر تحميل البيانات، حدّث الصفحة.');
+  const items = a.data;
+  const totalRem = items.reduce((s,i) => s + calc(i, b.data.filter(x=>x.item_id===i.id), c.data.filter(x=>x.item_id===i.id)).remaining, 0);
+  document.getElementById('content').outerHTML = `
+    <div class="card"><div class="row between"><div><h2>أهلاً ${esc(S.profile.name)}</h2><span class="muted">إجمالي المتبقي عليك</span></div><b style="font-size:24px">${fmt(totalRem)}</b></div></div>
+    ${items.length ? items.map(i => itemCard(i, b.data.filter(x=>x.item_id===i.id), c.data.filter(x=>x.item_id===i.id), false)).join('') : '<div class="card muted">لا توجد أغراض مسجّلة على حسابك حالياً.</div>'}`;
+  tick();
+}
+
+/* ---------- لوحة المالك ---------- */
+async function loadOwner(){
+  const [p, i, n, y] = await Promise.all([sb.from('profiles').select('*').eq('role','customer').order('name'), sb.from('items').select('*'), sb.from('installments').select('*'), sb.from('payments').select('*')]);
+  if (p.error || i.error || n.error || y.error) { toast('تعذر تحميل البيانات'); return null; }
+  S.D = { customers: p.data, items: i.data, insts: n.data, pays: y.data };
+  return S.D;
+}
+function custSummary(cu){
+  const D = S.D; let remaining = 0, next = null, pending = 0;
+  D.items.filter(i => i.customer_id === cu.id).forEach(i => {
+    const c = calc(i, D.insts.filter(x=>x.item_id===i.id), D.pays.filter(x=>x.item_id===i.id));
+    remaining += c.remaining; pending += c.pending;
+    if (c.next && (!next || c.next.due_date < next.due_date)) next = c.next;
+  });
+  return { remaining, next, pending, state: dueState(next) };
+}
+function waLink(cu, sm){
+  const ph = normPhone(cu.phone || ''); if (!ph) return '';
+  const msg = sm.next ? `السلام عليكم ${cu.name}، تذكير بدفعة قسط بمبلغ ${fmt(sm.next.amount)} موعدها ${fdate(sm.next.due_date)}. المتبقي عليك ${fmt(sm.remaining)}. جزاك الله خيراً.` : `السلام عليكم ${cu.name}، المتبقي عليك ${fmt(sm.remaining)}.`;
+  return `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`;
+}
+async function renderOwner(){
+  shell('<div class="card">جاري التحميل...</div>');
+  if (!(await loadOwner())) return;
+  const D = S.D, sums = D.customers.map(c => ({ c, s: custSummary(c) }));
+  const pendingList = D.pays.filter(p => p.status === 'pending');
+  let body;
+  if (S.cust) body = ownerCustomer(S.cust);
+  else {
+    const tabs = `<div class="tabs"><button class="${S.tab==='customers'?'on':''}" data-act="tab" data-t="customers">الزبائن</button>
+      <button class="${S.tab==='pending'?'on':''}" data-act="tab" data-t="pending">بانتظار التأكيد (${pendingList.length})</button>
+      <button class="${S.tab==='settings'?'on':''}" data-act="tab" data-t="settings">بيانات الدفع</button></div>`;
+    const stats = `<div class="grid" style="margin-top:14px">
+      <div class="stat"><span>عدد الزبائن</span><b>${D.customers.length}</b></div>
+      <div class="stat"><span>إجمالي المتبقي</span><b>${fmt(sums.reduce((a,x)=>a+x.s.remaining,0))}</b></div>
+      <div class="stat"><span>متأخرون</span><b>${sums.filter(x=>x.s.state==='late').length}</b></div>
+      <div class="stat"><span>دفعات للتأكيد</span><b>${pendingList.length}</b></div></div>`;
+    body = stats + tabs + (S.tab === 'customers' ? ownerCustomers(sums) : S.tab === 'pending' ? ownerPending() : ownerSettings());
+  }
+  shell(body); tick();
+}
+function ownerCustomers(sums){
+  const rank = { late: 0, soon: 1, ok: 2 };
+  const rows = [...sums].sort((a,b) => (rank[a.s.state] ?? 3) - (rank[b.s.state] ?? 3) || a.c.name.localeCompare(b.c.name, 'ar')).map(({c, s}) => {
+    const badge = s.remaining <= 0.005 ? '<span class="badge b-ok">مسدد</span>' : s.state==='late' ? '<span class="badge b-late">متأخر</span>' : s.state==='soon' ? '<span class="badge b-soon">قريب</span>' : s.next ? '<span class="badge b-none">منتظم</span>' : '<span class="badge b-none">بلا جدول</span>';
+    const wa = s.remaining > 0.005 ? waLink(c, s) : '';
+    return `<tr><td><a href="#" data-act="opencust" data-id="${c.id}">${esc(c.name || '—')}</a></td><td>${fmt(s.remaining)}</td><td>${s.next ? fdate(s.next.due_date) : '—'}</td><td>${badge}</td>
+      <td>${wa ? `<a class="btn small wa" target="_blank" rel="noopener" href="${wa}">واتساب</a>` : ''}</td></tr>`;
+  }).join('');
+  return `<div class="card"><div class="row between"><h3>الزبائن</h3><button data-act="newcust">+ زبون جديد</button></div>
+    <div class="tbl"><table><tr><th>الاسم</th><th>المتبقي</th><th>القسط القادم</th><th>الحالة</th><th>تذكير</th></tr>${rows || '<tr><td colspan="5" class="muted">لا زبائن بعد. أضف أول زبون.</td></tr>'}</table></div></div>`;
+}
+function ownerCustomer(id){
+  const D = S.D, cu = D.customers.find(c => c.id === id); if (!cu) { S.cust = null; return ''; }
+  const sm = custSummary(cu), items = D.items.filter(i => i.customer_id === id);
+  return `<div class="row" style="margin-top:14px"><button class="ghost small" data-act="back">← رجوع</button></div>
+    <div class="card"><div class="row between"><div><h2>${esc(cu.name)}</h2><span class="muted">${esc(cu.phone || '')}</span></div><div><span class="muted">المتبقي</span><br><b style="font-size:22px">${fmt(sm.remaining)}</b></div></div>
+    <div class="row" style="margin-top:10px"><button class="small" data-act="newitem" data-id="${id}">+ غرض جديد</button>
+    ${sm.remaining > 0.005 && waLink(cu, sm) ? `<a class="btn small wa" target="_blank" rel="noopener" href="${waLink(cu, sm)}">تذكير واتساب</a>` : ''}</div></div>
+    ${items.map(i => itemCard(i, D.insts.filter(x=>x.item_id===i.id), D.pays.filter(x=>x.item_id===i.id), true)).join('') || '<div class="card muted">لا أغراض على هذا الزبون.</div>'}`;
+}
+function ownerPending(){
+  const D = S.D, list = D.pays.filter(p => p.status === 'pending').sort((a,b) => a.paid_at.localeCompare(b.paid_at));
+  const rows = list.map(p => {
+    const cu = D.customers.find(c => c.id === p.customer_id), it = D.items.find(i => i.id === p.item_id);
+    return `<tr><td>${esc(cu?.name || '')}</td><td>${esc(it?.title || '')}</td><td>${fmt(p.amount)}</td><td>${fdate(p.paid_at)}</td><td>${esc(p.note || '')}</td>
+      <td><button class="small" data-act="confirmpay" data-id="${p.id}">تأكيد</button> <button class="small danger" data-act="delpay" data-id="${p.id}">رفض</button></td></tr>`;
+  }).join('');
+  return `<div class="card"><h3>دفعات أبلغ عنها الزبائن</h3><p class="muted">تأكد من وصول المبلغ إلى حسابك ثم اضغط تأكيد ليُخصم من المتبقي.</p>
+    <div class="tbl"><table><tr><th>الزبون</th><th>الغرض</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th><th></th></tr>${rows || '<tr><td colspan="6" class="muted">لا شيء بانتظار التأكيد</td></tr>'}</table></div></div>`;
+}
+function ownerSettings(){
+  const s = S.settings;
+  return `<div class="card"><h3>بيانات الدفع (تظهر للزبون عند الضغط على «ادفع»)</h3>
+    <form data-form="settings">
+      <label>اسم البنك / المحفظة</label><input name="bank_name" value="${esc(s.bank_name)}">
+      <label>رقم الحساب / IBAN / كليك</label><input name="account_number" value="${esc(s.account_number)}">
+      <label>اسم صاحب الحساب</label><input name="account_holder" value="${esc(s.account_holder)}">
+      <label>تعليمات إضافية (اختياري)</label><textarea name="notes" rows="3">${esc(s.notes)}</textarea>
+      <p></p><button>حفظ</button></form></div>`;
+}
+
+/* ---------- النوافذ ---------- */
+function openModal(html){ modalEl.innerHTML = `<div class="modal-bg" data-act="bg"><div class="modal">${html}</div></div>`; }
+function closeModal(){ modalEl.innerHTML = ''; }
+function rowHtml(d = '', a = ''){ return `<div class="srow"><input type="date" name="rd" value="${d}" required><input type="number" name="ra" step="0.01" min="0.01" value="${a}" placeholder="المبلغ" required><button type="button" class="small danger" data-act="rmrow">✕</button></div>`; }
+
+const acts = {
+  async logout(){ await sb.auth.signOut(); S.cust = null; showLogin(); },
+  close: closeModal,
+  chpass(){ openModal(`<h3>تغيير كلمة المرور</h3><form data-form="chpass"><label>كلمة المرور الجديدة (6 أحرف على الأقل)</label><input name="pw" type="password" minlength="6" required><div class="err" id="merr"></div><div class="row"><button>حفظ</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`); },
+  pay(d){
+    const s = S.settings;
+    openModal(`<h3>الدفع</h3><p class="muted">حوّل المبلغ إلى الحساب التالي ثم سجّل الدفعة هنا ليؤكدها المالك.</p>
+      <div class="info">
+        <div><span>البنك</span><b>${esc(s.bank_name || 'لم يُحدَّد بعد')}</b></div>
+        <div><span>رقم الحساب</span><b id="acc">${esc(s.account_number || '—')}</b></div>
+        <div><span>الاسم</span><b>${esc(s.account_holder || '—')}</b></div>
+        ${s.notes ? `<div class="muted">${esc(s.notes)}</div>` : ''}
+      </div>
+      ${s.account_number ? '<button class="small ghost" data-act="copyacc">نسخ رقم الحساب</button>' : ''}
+      <form data-form="pay"><input type="hidden" name="item" value="${d.id}">
+        <label>المبلغ الذي حوّلته</label><input name="amount" type="number" step="0.01" min="0.01" required>
+        <label>ملاحظة / رقم الحوالة (اختياري)</label><input name="note">
+        <div class="err" id="merr"></div><div class="row"><button>دفعت</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`);
+  },
+  copyacc(){ navigator.clipboard?.writeText(S.settings.account_number || '').then(() => toast('تم النسخ')); },
+  tab(d){ S.tab = d.t; renderOwner(); },
+  opencust(d){ S.cust = d.id; renderOwner(); },
+  back(){ S.cust = null; renderOwner(); },
+  newcust(){
+    openModal(`<h3>زبون جديد</h3><form data-form="newcust">
+      <label>الاسم</label><input name="name" required>
+      <label>اسم الدخول (رقم الهاتف أو البريد)</label><input name="login" required>
+      <label>كلمة المرور (6 أحرف على الأقل)</label><input name="pw" minlength="6" required>
+      <label>رقم واتساب (إن كان اسم الدخول بريداً)</label><input name="wa" inputmode="tel">
+      <div class="err" id="merr"></div><div class="row"><button>إنشاء</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`);
+  },
+  newitem(d){
+    openModal(`<h3>غرض جديد</h3><form data-form="newitem"><input type="hidden" name="cust" value="${d.id}">
+      <label>اسم الغرض</label><input name="title" required>
+      <label>السعر الكلي</label><input name="total" type="number" step="0.01" min="0" required>
+      <h3 style="margin-top:16px">جدول الأقساط</h3>
+      <p class="muted">أضف الأقساط يدوياً (المبالغ متغيّرة)، أو ولّد أقساطاً شهرية متساوية ثم عدّلها.</p>
+      <div class="row"><input id="gn" type="number" min="1" placeholder="عدد الأشهر" style="width:110px"><input id="gd" type="date" style="width:160px"><button type="button" class="small ghost" data-act="gen">توليد</button></div>
+      <div id="rows"></div><button type="button" class="small ghost" data-act="addrow">+ قسط</button>
+      <div class="err" id="merr"></div><div class="row" style="margin-top:10px"><button>حفظ</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`);
+  },
+  addrow(){ document.getElementById('rows').insertAdjacentHTML('beforeend', rowHtml()); },
+  rmrow(d, b){ b.closest('.srow').remove(); },
+  gen(){
+    const n = parseInt(document.getElementById('gn').value), d0 = document.getElementById('gd').value, total = parseFloat(document.querySelector('[name=total]').value);
+    if (!n || !d0 || !total) return toast('اكتب السعر وعدد الأشهر وتاريخ أول قسط');
+    const each = Math.floor(total / n * 100) / 100; let html = '', sum = 0;
+    for (let k = 0; k < n; k++) { const a = k === n-1 ? +(total - sum).toFixed(2) : each; sum += a; html += rowHtml(addMonths(d0, k), a); }
+    document.getElementById('rows').innerHTML = html;
+  },
+  addpay(d){ openModal(`<h3>تسجيل دفعة مستلمة</h3><form data-form="addpay"><input type="hidden" name="item" value="${d.id}">
+    <label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" required>
+    <label>التاريخ</label><input name="date" type="date" value="${today()}">
+    <label>ملاحظة</label><input name="note"><div class="err" id="merr"></div><div class="row"><button>حفظ</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`); },
+  addinst(d){ openModal(`<h3>إضافة قسط</h3><form data-form="addinst"><input type="hidden" name="item" value="${d.id}">
+    <label>الموعد</label><input name="date" type="date" required><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" required>
+    <div class="err" id="merr"></div><div class="row"><button>حفظ</button><button type="button" class="ghost" data-act="close">إلغاء</button></div></form>`); },
+  async confirmpay(d){ const { error } = await sb.from('payments').update({ status: 'confirmed' }).eq('id', d.id); error ? toast('تعذر التأكيد') : renderOwner(); },
+  async delpay(d){ if (!confirm('حذف هذه الدفعة؟')) return; const { error } = await sb.from('payments').delete().eq('id', d.id); error ? toast('تعذر الحذف') : renderOwner(); },
+  async delinst(d){ if (!confirm('حذف هذا القسط؟')) return; const { error } = await sb.from('installments').delete().eq('id', d.id); error ? toast('تعذر الحذف') : renderOwner(); },
+  async delitem(d){ if (!confirm('حذف الغرض مع أقساطه ودفعاته؟')) return; const { error } = await sb.from('items').delete().eq('id', d.id); error ? toast('تعذر الحذف') : renderOwner(); },
+};
+
+const forms = {
+  async login(f){
+    const { data, error } = await sb.auth.signInWithPassword({ email: toEmail(f.id.value), password: f.pw.value });
+    if (error) return void (document.getElementById('lerr').textContent = 'بيانات الدخول غير صحيحة');
+    boot(data.user);
+  },
+  async chpass(f){
+    const { error } = await sb.auth.updateUser({ password: f.pw.value });
+    if (error) return void (document.getElementById('merr').textContent = 'تعذر تغيير كلمة المرور');
+    closeModal(); toast('تم تغيير كلمة المرور');
+  },
+  async pay(f){
+    const { error } = await sb.from('payments').insert({ item_id: f.item.value, customer_id: S.user.id, amount: f.amount.value, note: f.note.value || null, status: 'pending' });
+    if (error) return void (document.getElementById('merr').textContent = 'تعذر الإرسال، حاول مجدداً');
+    closeModal(); toast('تم إرسال دفعتك وبانتظار تأكيد المالك'); renderCustomer();
+  },
+  async settings(f){
+    const { error } = await sb.from('settings').update({ bank_name: f.bank_name.value, account_number: f.account_number.value, account_holder: f.account_holder.value, notes: f.notes.value }).eq('id', 1);
+    if (error) return toast('تعذر الحفظ');
+    S.settings = { ...S.settings, bank_name: f.bank_name.value, account_number: f.account_number.value, account_holder: f.account_holder.value, notes: f.notes.value }; toast('تم الحفظ');
+  },
+  async newcust(f){
+    const login = f.login.value.trim(), isMail = login.includes('@');
+    const phone = isMail ? normPhone(f.wa.value) : normPhone(login);
+    // عميل مؤقت حتى لا تتبدّل جلسة المالك
+    const tmp = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const { error } = await tmp.auth.signUp({ email: toEmail(login), password: f.pw.value, options: { data: { name: f.name.value.trim(), phone } } });
+    if (error) return void (document.getElementById('merr').textContent = 'تعذر الإنشاء: ' + error.message);
+    closeModal(); toast('تم إنشاء الحساب'); renderOwner();
+  },
+  async newitem(f){
+    const merr = document.getElementById('merr');
+    const { data: it, error } = await sb.from('items').insert({ customer_id: f.cust.value, title: f.title.value.trim(), total_price: f.total.value }).select().single();
+    if (error) return void (merr.textContent = 'تعذر الحفظ');
+    const ds = [...f.querySelectorAll('[name=rd]')], as = [...f.querySelectorAll('[name=ra]')];
+    const rows = ds.map((d, k) => ({ item_id: it.id, due_date: d.value, amount: as[k].value }));
+    if (rows.length) { const r = await sb.from('installments').insert(rows); if (r.error) return void (merr.textContent = 'حُفظ الغرض لكن تعذر حفظ الأقساط'); }
+    closeModal(); renderOwner();
+  },
+  async addpay(f){
+    const item = S.D.items.find(i => i.id === f.item.value);
+    const { error } = await sb.from('payments').insert({ item_id: item.id, customer_id: item.customer_id, amount: f.amount.value, note: f.note.value || null, status: 'confirmed', paid_at: f.date.value ? new Date(f.date.value + 'T12:00:00').toISOString() : new Date().toISOString() });
+    if (error) return void (document.getElementById('merr').textContent = 'تعذر الحفظ');
+    closeModal(); renderOwner();
+  },
+  async addinst(f){
+    const { error } = await sb.from('installments').insert({ item_id: f.item.value, due_date: f.date.value, amount: f.amount.value });
+    if (error) return void (document.getElementById('merr').textContent = 'تعذر الحفظ');
+    closeModal(); renderOwner();
+  },
+};
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'bg' && e.target !== b) return;
+  if (b.tagName === 'A') e.preventDefault();
+  acts[b.dataset.act === 'bg' ? 'close' : b.dataset.act]?.(b.dataset, b);
+});
+document.addEventListener('submit', async e => {
+  const f = e.target; if (!f.dataset.form) return;
+  e.preventDefault();
+  const btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true;
+  try { await forms[f.dataset.form](f); } finally { if (btn) btn.disabled = false; }
+});
+
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  session ? boot(session.user) : showLogin();
+})();
+</script>
+</body>
+</html>
