@@ -32,8 +32,21 @@ Deno.serve(async (req) => {
       .from('profiles').select('role').eq('id', caller.user.id).single();
     if (profile?.role !== 'owner') return json({ error: 'هذه العملية للمالك فقط' }, 403);
 
-    // 3) إنشاء الحساب
-    const { email, password, name, phone } = await req.json();
+    const body = await req.json();
+
+    // 3-أ) حذف حساب زبون (يحذف معه ملفه وأغراضه وأقساطه ودفعاته بالتتابع)
+    if (body.action === 'delete') {
+      const id = String(body.id ?? '');
+      if (!id || id === caller.user.id) return json({ error: 'معرّف غير صالح' }, 400);
+      const { data: target } = await admin.from('profiles').select('role').eq('id', id).single();
+      if (!target || target.role !== 'customer') return json({ error: 'ليس حساب زبون' }, 400);
+      const { error: delErr } = await admin.auth.admin.deleteUser(id);
+      if (delErr) return json({ error: delErr.message }, 400);
+      return json({ ok: true });
+    }
+
+    // 3-ب) إنشاء الحساب
+    const { email, password, name, phone } = body;
     if (!email || !password || String(password).length < 6) {
       return json({ error: 'البيانات ناقصة أو كلمة المرور أقل من 6 أحرف' }, 400);
     }

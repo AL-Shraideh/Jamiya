@@ -28,3 +28,9 @@ drop policy if exists imp_people_owner on imported_people;
 create policy imp_people_owner on imported_people for all using (is_owner()) with check (is_owner());
 drop policy if exists imp_pays_owner on imported_payments;
 create policy imp_pays_owner on imported_payments for all using (is_owner()) with check (is_owner());
+
+-- 3) تجميع الأشخاص حسب الملف المرفوع (لزر «حذف الملف»)
+alter table imported_people add column if not exists batch_id uuid;
+alter table imported_people add column if not exists batch_name text;
+
+notify pgrst, 'reload schema';
