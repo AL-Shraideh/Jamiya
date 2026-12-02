@@ -71,10 +71,9 @@ a{color:var(--green)}
 <div id="modal"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-
 /* ====== الإعدادات: ضع بيانات مشروعك من Supabase (Project Settings -> API) ====== */
 const SUPABASE_URL = 'https://xqfgyirtkggsampqigoo.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_UXL8nmngnqawznydER9Rrg_56WW7chd';
+const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
 const COUNTRY_CODE = '962';   // مفتاح الدولة (الأردن 962) لتحويل 07xxxxxxxx إلى صيغة دولية
 const CURRENCY = 'د.أ';
 const FAKE_DOMAIN = 'aqsat-clients.com'; // نطاق وهمي لحسابات الهاتف، لا يُرسل إليه شيء
@@ -379,10 +378,13 @@ const forms = {
   async newcust(f){
     const login = f.login.value.trim(), isMail = login.includes('@');
     const phone = isMail ? normPhone(f.wa.value) : normPhone(login);
-    // عميل مؤقت حتى لا تتبدّل جلسة المالك
-    const tmp = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-    const { error } = await tmp.auth.signUp({ email: toEmail(login), password: f.pw.value, options: { data: { name: f.name.value.trim(), phone } } });
-    if (error) return void (document.getElementById('merr').textContent = 'تعذر الإنشاء: ' + error.message);
+    // الإنشاء عبر دالة Supabase (Edge Function) تتحقق أن المنشئ هو المالك
+    const { data, error } = await sb.functions.invoke('create-customer', {
+      body: { email: toEmail(login), password: f.pw.value, name: f.name.value.trim(), phone }
+    });
+    let msg = data && data.error;
+    if (!msg && error) { try { msg = (await error.context.json()).error; } catch (_) { msg = error.message; } }
+    if (msg) return void (document.getElementById('merr').textContent = 'تعذر الإنشاء: ' + msg);
     closeModal(); toast('تم إنشاء الحساب'); renderOwner();
   },
   async newitem(f){
